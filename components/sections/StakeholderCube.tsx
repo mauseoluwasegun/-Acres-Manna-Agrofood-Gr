@@ -223,7 +223,7 @@ export function StakeholderCube() {
                         aria-pressed={isActive}
                         className={cn(
                           "absolute inset-0 flex flex-col items-center justify-center p-8 rounded-soft-lg",
-                          "backface-visible -webkit-backface-visible",
+                          "backface-hidden bg-cream-50",
                           "text-charcoal-900",
                           "transition-colors duration-500",
                           isActive
@@ -234,7 +234,7 @@ export function StakeholderCube() {
                           transform: faceTransforms[i],
                           width: FACE,
                           height: FACE,
-                          backfaceVisibility: reduce ? "visible" : ("inherit" as any),
+                          backfaceVisibility: "hidden",
                         }}
                       >
                         {/* pattern watermark */}
