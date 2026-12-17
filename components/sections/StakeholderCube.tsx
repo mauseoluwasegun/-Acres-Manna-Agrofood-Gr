@@ -2,7 +2,7 @@
 
 import { useState, useMemo, useEffect } from "react";
 import { useTranslations } from "next-intl";
-import { motion, useMotionValue, useTransform, useReducedMotion } from "framer-motion";
+import { animate, motion, useMotionValue, useReducedMotion } from "framer-motion";
 import { SectionContainer } from "@/components/layout/SectionContainer";
 import { Eyebrow } from "@/components/ui/Eyebrow";
 import { Button } from "@/components/ui/Button";
@@ -33,6 +33,10 @@ const FACE_LABELS = [
    5 bottom â†’ employee */
 const FACE_ORDER = ["consumer", "farmer", "distributor", "partner", "investor", "employee"];
 
+/* Rotation (degrees) that brings each face to the front of the cube */
+const ROT_Y_BY_FACE = [0, -90, -180, 90, 0, 0];
+const ROT_X_BY_FACE = [0, 0, 0, 0, -90, 90];
+
 function accentColor(id: string) {
   return FACE_LABELS.find((f) => f.id === id)?.accent ?? "terracotta";
 }
@@ -44,31 +48,32 @@ export function StakeholderCube() {
   const active = STAKEHOLDERS[activeIdx];
   const activeId = FACE_ORDER[activeIdx];
 
-  const rotYByFace = [0, -90, -180, 90, 0, 0];
-  const rotXByFace = [0, 0, 0, 0, -90, 90];
+  /* Rotation motion values — animated whenever the active face changes */
+  const mvX = useMotionValue(ROT_Y_BY_FACE[0]);
+  const mvY = useMotionValue(ROT_X_BY_FACE[0]);
 
-  /* Drag-free: mouse-based idle parallax OR just snap to selected face */
-  const mvX = useMotionValue(0);
-  const mvY = useMotionValue(0);
+  const idle = useMemo(
+    () => ({ rY: ROT_Y_BY_FACE[activeIdx], rX: ROT_X_BY_FACE[activeIdx] }),
+    [activeIdx],
+  );
 
-  const idle = useMemo(() => ({ rY: rotYByFace[activeIdx], rX: rotXByFace[activeIdx] }), [activeIdx]);
-
-  /* Tiny ambient parallax when hovering over cube area */
+  /* Rotate the cube to the selected face, with a gentle hover parallax on top */
   const [hoverBox, setHoverBox] = useState<{ x: number; y: number } | null>(null);
   useEffect(() => {
-    if (!hoverBox) {
-      mvX.set(idle.rY);
-      mvY.set(idle.rX);
+    const targetY = idle.rY + (hoverBox ? (hoverBox.x - 0.5) * 28 : 0);
+    const targetX = idle.rX + (hoverBox ? (hoverBox.y - 0.5) * -20 : 0);
+    if (reduce) {
+      mvX.set(targetY);
+      mvY.set(targetX);
       return;
     }
-    const { x, y } = hoverBox;
-    // add Â±14Â° parallax
-    mvX.set(idle.rY + (x - 0.5) * 28);
-    mvY.set(idle.rX + (y - 0.5) * -20);
-  }, [hoverBox, idle, mvX, mvY]);
-
-  const finalY = useTransform(mvX, (v) => v);
-  const finalX = useTransform(mvY, (v) => v);
+    const yCtrl = animate(mvX, targetY, { type: "spring", stiffness: 140, damping: 20 });
+    const xCtrl = animate(mvY, targetX, { type: "spring", stiffness: 140, damping: 20 });
+    return () => {
+      yCtrl.stop();
+      xCtrl.stop();
+    };
+  }, [hoverBox, idle, mvX, mvY, reduce]);
 
   const onBoxPointerMove = (e: React.PointerEvent) => {
     const box = (e.currentTarget as HTMLElement).getBoundingClientRect();
@@ -191,8 +196,8 @@ export function StakeholderCube() {
                     height: CUBE_SIZE,
                     position: "relative",
                     transformStyle: "preserve-3d",
-                    rotateY: reduce ? idle.rY : finalY,
-                    rotateX: reduce ? idle.rX : finalX,
+                    rotateY: mvX,
+                    rotateX: mvY,
                     transition: reduce ? "all 0.35s ease" : undefined,
                   }}
                 >
@@ -218,12 +223,12 @@ export function StakeholderCube() {
                       <button
                         type="button"
                         key={faceId}
-                        onClick={() => setActiveIdx(i)}
+                        onClick={() => setActiveIdx((prev) => (prev + 1) % FACE_ORDER.length)}
                         aria-label={t("faceAriaLabel", { label: t(`stakeholders.${faceId}.label`) })}
                         aria-pressed={isActive}
                         className={cn(
                           "absolute inset-0 flex flex-col items-center justify-center p-8 rounded-soft-lg",
-                          "backface-hidden bg-cream-50",
+                          "backface-hidden bg-cream-50 cursor-pointer",
                           "text-charcoal-900",
                           "transition-colors duration-500",
                           isActive
