@@ -1,7 +1,7 @@
 export const SITE_URL = "https://acresxmanna.com";
 export const SITE_NAME = "AcresxManna";
 export const CONTACT_EMAIL = "info@acresxmanna.com";
-export const CONTACT_PHONE = "+234 804 700 0587";
+export const CONTACT_PHONE = "+234 704 700 0587";
 export const INSTAGRAM_URL = "https://www.instagram.com/acresxmanna/";
 
 export const SITE_LOCATIONS = [

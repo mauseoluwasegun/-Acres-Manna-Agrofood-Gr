@@ -193,12 +193,8 @@ export function MobileMenu({
 
   useEffect(() => {
     if (!open) return;
-    setMoreOpen(
-      MORE_NAV_LINKS.some(
-        ({ href }) => pathname === href || pathname?.startsWith(href),
-      ),
-    );
-  }, [open, pathname]);
+    setMoreOpen(false);
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
