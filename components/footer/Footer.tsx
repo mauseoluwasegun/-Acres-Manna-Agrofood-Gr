@@ -4,7 +4,7 @@ import { useTranslations } from "next-intl";
 import { Link } from "@/i18n/routing";
 import { SectionContainer } from "@/components/layout/SectionContainer";
 import { Mail, Phone } from "lucide-react";
-import { CONTACT_EMAIL, CONTACT_PHONE, INSTAGRAM_URL } from "@/lib/constants";
+import { CONTACT_EMAIL, CONTACT_PHONE, INSTAGRAM_URL, WHATSAPP_URL } from "@/lib/constants";
 
 const LEGAL_LINKS = [
   { key: "privacyPolicy", href: "/privacy" },
@@ -156,7 +156,9 @@ export function Footer() {
               <li className="flex items-start gap-3">
                 <Phone aria-hidden="true" className="mt-1 h-4 w-4 shrink-0 text-white/50" />
                 <a
-                  href={`tel:${CONTACT_PHONE.replace(/\s+/g, "")}`}
+                  href={WHATSAPP_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
                   className="transition-colors hover:text-white"
                 >
                   {CONTACT_PHONE}

@@ -1,6 +1,6 @@
 ﻿"use client";
 
-import { useState, useMemo, useEffect } from "react";
+import { useState, useMemo, useEffect, useRef, useCallback } from "react";
 import { useTranslations } from "next-intl";
 import { animate, motion, useMotionValue, useReducedMotion } from "framer-motion";
 import { SectionContainer } from "@/components/layout/SectionContainer";
@@ -37,6 +37,15 @@ const FACE_ORDER = ["consumer", "farmer", "distributor", "partner", "investor", 
 const ROT_Y_BY_FACE = [0, -90, -180, 90, 0, 0];
 const ROT_X_BY_FACE = [0, 0, 0, 0, -90, 90];
 
+/* Free drag-to-rotate tuning */
+const DEG_PER_PX = 0.4; // drag sensitivity
+const CLICK_THRESHOLD_PX = 6; // movement beyond this counts as a drag, not a click
+
+/* Shortest angular distance between two angles, in degrees */
+function angularDistance(a: number, b: number) {
+  return Math.abs(((((a - b) % 360) + 540) % 360) - 180);
+}
+
 function accentColor(id: string) {
   return FACE_LABELS.find((f) => f.id === id)?.accent ?? "terracotta";
 }
@@ -59,7 +68,61 @@ export function StakeholderCube() {
 
   /* Rotate the cube to the selected face, with a gentle hover parallax on top */
   const [hoverBox, setHoverBox] = useState<{ x: number; y: number } | null>(null);
+
+  /* Free drag-to-rotate.
+     The pointer is tracked on `window` so the gesture keeps working even when
+     the pointer leaves the cube while dragging. */
+  const [isDragging, setIsDragging] = useState(false);
+  const dragStart = useRef<{ x: number; y: number; rY: number; rX: number } | null>(null);
+  const dragDistance = useRef(0);
+  const suppressClick = useRef(false);
+
+  const endDrag = useCallback(() => {
+    if (!dragStart.current) return;
+    dragStart.current = null;
+    setIsDragging(false);
+    setHoverBox(null);
+
+    /* Settle on the face closest to the angle the user released at */
+    const y = mvX.get();
+    const x = mvY.get();
+    let best = 0;
+    let bestDist = Infinity;
+    for (let i = 0; i < FACE_ORDER.length; i++) {
+      const dist =
+        angularDistance(y, ROT_Y_BY_FACE[i]) + angularDistance(x, ROT_X_BY_FACE[i]);
+      if (dist < bestDist) {
+        bestDist = dist;
+        best = i;
+      }
+    }
+    setActiveIdx(best);
+  }, [mvX, mvY]);
+
   useEffect(() => {
+    if (!isDragging) return;
+    const onMove = (e: PointerEvent) => {
+      const start = dragStart.current;
+      if (!start) return;
+      const dx = e.clientX - start.x;
+      const dy = e.clientY - start.y;
+      dragDistance.current = Math.max(dragDistance.current, Math.hypot(dx, dy));
+      if (dragDistance.current > CLICK_THRESHOLD_PX) suppressClick.current = true;
+      mvX.set(start.rY + dx * DEG_PER_PX);
+      mvY.set(start.rX - dy * DEG_PER_PX);
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", endDrag);
+    window.addEventListener("pointercancel", endDrag);
+    return () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", endDrag);
+      window.removeEventListener("pointercancel", endDrag);
+    };
+  }, [isDragging, mvX, mvY, endDrag]);
+
+  useEffect(() => {
+    if (isDragging) return;
     const targetY = idle.rY + (hoverBox ? (hoverBox.x - 0.5) * 28 : 0);
     const targetX = idle.rX + (hoverBox ? (hoverBox.y - 0.5) * -20 : 0);
     if (reduce) {
@@ -73,9 +136,19 @@ export function StakeholderCube() {
       yCtrl.stop();
       xCtrl.stop();
     };
-  }, [hoverBox, idle, mvX, mvY, reduce]);
+  }, [hoverBox, idle, mvX, mvY, reduce, isDragging]);
+
+  const onBoxPointerDown = (e: React.PointerEvent) => {
+    if (reduce) return;
+    dragDistance.current = 0;
+    suppressClick.current = false;
+    dragStart.current = { x: e.clientX, y: e.clientY, rY: mvX.get(), rX: mvY.get() };
+    setIsDragging(true);
+    setHoverBox(null);
+  };
 
   const onBoxPointerMove = (e: React.PointerEvent) => {
+    if (dragStart.current || e.pointerType !== "mouse") return;
     const box = (e.currentTarget as HTMLElement).getBoundingClientRect();
     const x = (e.clientX - box.left) / box.width;
     const y = (e.clientY - box.top) / box.height;
@@ -166,10 +239,14 @@ export function StakeholderCube() {
                 aria-hidden={false}
                 role="img"
                 aria-label={t("cubeAriaLabel", { face: t(`stakeholders.${activeId}.label`) })}
-                className="relative mx-auto flex h-[420px] w-full select-none items-center justify-center touch-pan-y sm:h-[560px]"
+                className={cn(
+                  "relative mx-auto flex h-[420px] w-full select-none items-center justify-center touch-pan-y sm:h-[560px]",
+                  !reduce && (isDragging ? "cursor-grabbing" : "cursor-grab"),
+                )}
                 style={{ perspective: reduce ? "none" : "1600px" }}
+                onPointerDown={reduce ? undefined : onBoxPointerDown}
                 onPointerMove={reduce ? undefined : onBoxPointerMove}
-                onPointerLeave={() => setHoverBox(null)}
+                onPointerLeave={() => !dragStart.current && setHoverBox(null)}
               >
                 {/* Outer glow rings */}
                 <div
@@ -223,12 +300,15 @@ export function StakeholderCube() {
                       <button
                         type="button"
                         key={faceId}
-                        onClick={() => setActiveIdx((prev) => (prev + 1) % FACE_ORDER.length)}
+                        onClick={() => {
+                          if (suppressClick.current) return;
+                          setActiveIdx((prev) => (prev + 1) % FACE_ORDER.length);
+                        }}
                         aria-label={t("faceAriaLabel", { label: t(`stakeholders.${faceId}.label`) })}
                         aria-pressed={isActive}
                         className={cn(
                           "absolute inset-0 flex flex-col items-center justify-center p-8 rounded-soft-lg",
-                          "backface-hidden bg-cream-50 cursor-pointer",
+                          "backface-hidden bg-cream-50 cursor-grab active:cursor-grabbing",
                           "text-charcoal-900",
                           "transition-colors duration-500",
                           isActive

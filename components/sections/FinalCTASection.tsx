@@ -3,7 +3,7 @@ import { SectionContainer } from "@/components/layout/SectionContainer";
 import { MotionSection } from "@/components/animations/MotionSection";
 import { Eyebrow } from "@/components/ui/Eyebrow";
 import { Button } from "@/components/ui/Button";
-import { CONTACT_PHONE } from "@/lib/constants";
+import { CONTACT_PHONE, WHATSAPP_URL } from "@/lib/constants";
 
 export async function FinalCTASection() {
   const t = await getTranslations("sections.finalCta");
@@ -44,7 +44,7 @@ export async function FinalCTASection() {
           </Button>
         </div>
         <p className="mt-6 font-sans text-body-md text-white/80">
-          <a href={`tel:${CONTACT_PHONE.replace(/\s/g, "")}`} className="underline underline-offset-4">
+          <a href={WHATSAPP_URL} target="_blank" rel="noopener noreferrer" className="underline underline-offset-4">
             {CONTACT_PHONE}
           </a>
         </p>

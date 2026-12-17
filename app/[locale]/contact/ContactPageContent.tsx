@@ -5,8 +5,8 @@ import { Eyebrow } from "@/components/ui/Eyebrow";
 import { Button } from "@/components/ui/Button";
 import {
   CONTACT_EMAIL,
-  CONTACT_PHONE,
   SITE_LOCATIONS,
+  WHATSAPP_URL,
 } from "@/lib/constants";
 import { BusinessFaq } from "@/components/sections/BusinessFaq";
 import { EnquiryForm } from "@/components/forms/EnquiryForm";
@@ -32,7 +32,7 @@ export async function ContactPageContent() {
                 {t("emailCta")}
               </Button>
               <Button
-                href={`https://wa.me/${CONTACT_PHONE.replace(/\D/g, "")}`}
+                href={WHATSAPP_URL}
                 variant="secondary"
                 size="lg"
               >
@@ -43,7 +43,9 @@ export async function ContactPageContent() {
               {t.rich("callUs", {
                 phone: (chunks) => (
                   <a
-                    href={`tel:${CONTACT_PHONE.replace(/\s/g, "")}`}
+                    href={WHATSAPP_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
                     className="font-bold text-purple-700 underline underline-offset-4"
                   >
                     {chunks}
