@@ -1,7 +1,7 @@
 "use client";
 
 import { Link, usePathname, useRouter } from "@/i18n/routing";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import { cn } from "@/lib/utils";
 import { NAV_LINKS } from "@/lib/constants";
@@ -42,6 +42,7 @@ export function Navbar({ onOpenMenu }: { onOpenMenu: () => void }) {
   const pathname = usePathname();
   const router = useRouter();
   const [scrolled, setScrolled] = useState(false);
+  const moreDetailsRef = useRef<HTMLDetailsElement>(null);
   const t = useTranslations("nav");
 
   useEffect(() => {
@@ -50,6 +51,14 @@ export function Navbar({ onOpenMenu }: { onOpenMenu: () => void }) {
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
+
+  const closeMore = () => {
+    if (moreDetailsRef.current) moreDetailsRef.current.open = false;
+  };
+
+  useEffect(() => {
+    if (moreDetailsRef.current) moreDetailsRef.current.open = false;
+  }, [pathname]);
 
   const isLight = pathname === "/" && !scrolled;
   const textClass = isLight ? "text-white" : "text-charcoal-900";
@@ -108,7 +117,7 @@ export function Navbar({ onOpenMenu }: { onOpenMenu: () => void }) {
             );
           })}
 
-          <details className="group/more relative">
+          <details ref={moreDetailsRef} className="group/more relative">
             <summary
               className={cn(
                 "relative cursor-pointer list-none whitespace-nowrap py-2 font-sans font-bold uppercase tracking-[0.08em] xl:tracking-[0.12em] text-xs xl:text-sm",
@@ -134,6 +143,7 @@ export function Navbar({ onOpenMenu }: { onOpenMenu: () => void }) {
                   <Link
                     key={link.href}
                     href={link.href}
+                    onClick={closeMore}
                     aria-current={active ? "page" : undefined}
                     className={cn(
                       "block rounded-soft px-3 py-2.5 font-sans text-sm font-bold transition-colors hover:bg-cream-100 hover:text-terracotta-600",
