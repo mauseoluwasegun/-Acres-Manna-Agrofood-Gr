@@ -70,20 +70,19 @@ export function StakeholderCube() {
   const [hoverBox, setHoverBox] = useState<{ x: number; y: number } | null>(null);
 
   /* Free drag-to-rotate.
-     The pointer is tracked on `window` so the gesture keeps working even when
-     the pointer leaves the cube while dragging. */
-  const [isDragging, setIsDragging] = useState(false);
+     Mouse/pen drags are tracked on `window` so the gesture keeps working even
+     when the pointer leaves the cube. Touch gets its own non-passive listeners:
+     mobile browsers (Android in particular) fire `pointercancel` as soon as they
+     suspect a scroll, which would kill the gesture before it starts. */
+  const [dragMode, setDragMode] = useState<null | "pointer" | "touch">(null);
+  const isDragging = dragMode !== null;
+  const boxRef = useRef<HTMLDivElement>(null);
   const dragStart = useRef<{ x: number; y: number; rY: number; rX: number } | null>(null);
   const dragDistance = useRef(0);
   const suppressClick = useRef(false);
 
-  const endDrag = useCallback(() => {
-    if (!dragStart.current) return;
-    dragStart.current = null;
-    setIsDragging(false);
-    setHoverBox(null);
-
-    /* Settle on the face closest to the angle the user released at */
+  /* Settle on the face closest to the angle the cube was released at */
+  const settle = useCallback(() => {
     const y = mvX.get();
     const x = mvY.get();
     let best = 0;
@@ -99,27 +98,94 @@ export function StakeholderCube() {
     setActiveIdx(best);
   }, [mvX, mvY]);
 
+  const applyRotation = useCallback(
+    (dx: number, dy: number, base: { rY: number; rX: number }) => {
+      dragDistance.current = Math.max(dragDistance.current, Math.hypot(dx, dy));
+      if (dragDistance.current > CLICK_THRESHOLD_PX) suppressClick.current = true;
+      mvX.set(base.rY + dx * DEG_PER_PX);
+      mvY.set(base.rX - dy * DEG_PER_PX);
+    },
+    [mvX, mvY],
+  );
+
   useEffect(() => {
-    if (!isDragging) return;
+    if (dragMode !== "pointer") return;
     const onMove = (e: PointerEvent) => {
       const start = dragStart.current;
       if (!start) return;
-      const dx = e.clientX - start.x;
-      const dy = e.clientY - start.y;
-      dragDistance.current = Math.max(dragDistance.current, Math.hypot(dx, dy));
-      if (dragDistance.current > CLICK_THRESHOLD_PX) suppressClick.current = true;
-      mvX.set(start.rY + dx * DEG_PER_PX);
-      mvY.set(start.rX - dy * DEG_PER_PX);
+      applyRotation(e.clientX - start.x, e.clientY - start.y, start);
+    };
+    const onUp = () => {
+      dragStart.current = null;
+      setDragMode(null);
+      setHoverBox(null);
+      settle();
     };
     window.addEventListener("pointermove", onMove);
-    window.addEventListener("pointerup", endDrag);
-    window.addEventListener("pointercancel", endDrag);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onUp);
     return () => {
       window.removeEventListener("pointermove", onMove);
-      window.removeEventListener("pointerup", endDrag);
-      window.removeEventListener("pointercancel", endDrag);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onUp);
     };
-  }, [isDragging, mvX, mvY, endDrag]);
+  }, [dragMode, applyRotation, settle]);
+
+  useEffect(() => {
+    const el = boxRef.current;
+    if (!el || reduce) return;
+    let start: { x: number; y: number; rY: number; rX: number } | null = null;
+    let rotating = false;
+
+    const onTouchStart = (e: TouchEvent) => {
+      if (e.touches.length !== 1) return;
+      const t = e.touches[0];
+      start = { x: t.clientX, y: t.clientY, rY: mvX.get(), rX: mvY.get() };
+      rotating = false;
+      dragDistance.current = 0;
+      suppressClick.current = false;
+    };
+
+    const onTouchMove = (e: TouchEvent) => {
+      if (!start) return;
+      const t = e.touches[0];
+      const dx = t.clientX - start.x;
+      const dy = t.clientY - start.y;
+      if (!rotating) {
+        if (Math.abs(dx) < 6 && Math.abs(dy) < 6) return;
+        /* Vertical swipes stay with the page so it can still be scrolled */
+        if (Math.abs(dy) > Math.abs(dx)) {
+          start = null;
+          return;
+        }
+        rotating = true;
+        setDragMode("touch");
+        setHoverBox(null);
+      }
+      /* Stop the browser from taking the gesture over as a scroll */
+      if (e.cancelable) e.preventDefault();
+      applyRotation(dx, dy, start);
+    };
+
+    const onTouchEnd = () => {
+      if (!start) return;
+      start = null;
+      rotating = false;
+      setDragMode(null);
+      settle();
+    };
+
+    el.addEventListener("touchstart", onTouchStart, { passive: true });
+    el.addEventListener("touchmove", onTouchMove, { passive: false });
+    el.addEventListener("touchend", onTouchEnd);
+    el.addEventListener("touchcancel", onTouchEnd);
+    return () => {
+      el.removeEventListener("touchstart", onTouchStart);
+      el.removeEventListener("touchmove", onTouchMove);
+      el.removeEventListener("touchend", onTouchEnd);
+      el.removeEventListener("touchcancel", onTouchEnd);
+    };
+  }, [reduce, mvX, mvY, applyRotation, settle]);
 
   useEffect(() => {
     if (isDragging) return;
@@ -139,11 +205,12 @@ export function StakeholderCube() {
   }, [hoverBox, idle, mvX, mvY, reduce, isDragging]);
 
   const onBoxPointerDown = (e: React.PointerEvent) => {
-    if (reduce) return;
+    /* Touch is handled by the dedicated touch listeners below */
+    if (reduce || e.pointerType === "touch") return;
     dragDistance.current = 0;
     suppressClick.current = false;
     dragStart.current = { x: e.clientX, y: e.clientY, rY: mvX.get(), rX: mvY.get() };
-    setIsDragging(true);
+    setDragMode("pointer");
     setHoverBox(null);
   };
 
@@ -243,6 +310,7 @@ export function StakeholderCube() {
                   "relative mx-auto flex h-[420px] w-full select-none items-center justify-center touch-pan-y sm:h-[560px]",
                   !reduce && (isDragging ? "cursor-grabbing" : "cursor-grab"),
                 )}
+                ref={boxRef}
                 style={{ perspective: reduce ? "none" : "1600px" }}
                 onPointerDown={reduce ? undefined : onBoxPointerDown}
                 onPointerMove={reduce ? undefined : onBoxPointerMove}
